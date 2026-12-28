@@ -1,0 +1,137 @@
+import * as THREE from 'three';
+
+const $ = id => document.getElementById(id);
+const el = (tag, cls, text) => Object.assign(document.createElement(tag), { className: cls || '', textContent: text || '' });
+
+function searchIndex(city) {
+  const items = city.poi.map(p => ({ n: p.n, k: p.k, x: p.x, z: p.z }));
+  const roads = new Map();
+  for (const r of city.roads) if (r.n && (roads.get(r.n)?.l.length ?? 0) < r.l.length) roads.set(r.n, r);
+  for (const [n, r] of roads) {
+    const i = (r.l.length >> 2) * 2;
+    items.push({ n, k: 'רחוב', x: r.l[i] / 10, z: r.l[i + 1] / 10 });
+  }
+  return items;
+}
+
+export function createUI({ city, controls, ground, camera, hour, onTime, showCard }) {
+  // search
+  const items = searchIndex(city), input = $('search'), results = $('results');
+  let hits = [];
+  const go = it => { controls.flyTo(it.x, it.z); results.replaceChildren(); input.value = it.n; input.blur(); };
+  input.addEventListener('input', () => {
+    const q = input.value.trim().toLowerCase();
+    hits = q ? items.filter(i => i.n.toLowerCase().includes(q) || i.k?.includes(q))
+      .sort((a, b) => b.n.toLowerCase().startsWith(q) - a.n.toLowerCase().startsWith(q)).slice(0, 8) : [];
+    results.replaceChildren(...hits.map(it => {
+      const b = el('button', '', it.n);
+      b.type = 'button';
+      b.append(el('small', '', it.k));
+      b.onclick = () => go(it);
+      const li = el('li'); li.append(b); return li;
+    }));
+  });
+  input.addEventListener('keydown', e => {
+    if (e.key === 'Enter' && hits[0]) go(hits[0]);
+    if (e.key === 'Escape') { results.replaceChildren(); input.blur(); }
+  });
+
+  // mode, time, labels
+  const modeBtn = $('mode');
+  controls.onMode = m => { modeBtn.textContent = m === 'walk' ? '🚶 הליכה' : '🕊️ תעופה'; };
+  controls.onMode(controls.mode);
+  modeBtn.onclick = () => controls.setMode(controls.mode === 'walk' ? 'fly' : 'walk');
+
+  const time = $('time'), out = $('timeOut');
+  const showTime = h => { out.textContent = `${String(h | 0).padStart(2, '0')}:${String(Math.round(h % 1 * 60)).padStart(2, '0')}`; };
+  time.value = hour; showTime(hour);
+  time.oninput = () => { showTime(+time.value); onTime(+time.value); };
+
+  const layer = $('labels'), labelsBtn = $('labelsBtn');
+  let labelsOn = true, shown = [];
+  labelsBtn.onclick = () => {
+    labelsOn = !labelsOn;
+    layer.hidden = !labelsOn;
+    labelsBtn.setAttribute('aria-pressed', labelsOn);
+  };
+  const pool = Array.from({ length: 25 }, () => layer.appendChild(el('div', 'label')));
+
+  // start card
+  if (showCard) $('card').hidden = false;
+  const start = mode => {
+    $('card').hidden = true;
+    controls.setMode(mode);
+    if (!matchMedia('(pointer: coarse)').matches) controls.lock();
+  };
+  $('startFly').onclick = () => start('fly');
+  $('startWalk').onclick = () => start('walk');
+
+  const fwd = $('forward'), hold = on => () => { controls.touchForward = on; };
+  fwd.onpointerdown = hold(true);
+  fwd.onpointerup = fwd.onpointercancel = fwd.onpointerleave = hold(false);
+
+  // minimap: roads prerendered once at 0.25 px/m
+  const S = 0.25, pts = city.roads.flatMap(r => r.l);
+  let minX = 0, maxX = 0, minZ = 0, maxZ = 0;
+  for (let i = 0; i < pts.length; i += 2) {
+    minX = Math.min(minX, pts[i] / 10); maxX = Math.max(maxX, pts[i] / 10);
+    minZ = Math.min(minZ, pts[i + 1] / 10); maxZ = Math.max(maxZ, pts[i + 1] / 10);
+  }
+  const base = el('canvas');
+  base.width = Math.min(4096, Math.ceil((maxX - minX) * S)) || 1;
+  base.height = Math.min(4096, Math.ceil((maxZ - minZ) * S)) || 1;
+  const bg = base.getContext('2d');
+  bg.lineCap = 'round';
+  for (const r of city.roads) {
+    bg.strokeStyle = r.c === 'rail' ? '#8a8f98' : /trunk|primary/.test(r.c) ? '#f2c879' : '#e8e4da';
+    bg.lineWidth = Math.max(1, r.w * S);
+    bg.beginPath();
+    for (let i = 0; i < r.l.length; i += 2) bg[i ? 'lineTo' : 'moveTo']((r.l[i] / 10 - minX) * S, (r.l[i + 1] / 10 - minZ) * S);
+    bg.stroke();
+  }
+  const mm = $('minimap').getContext('2d'), needle = $('needle');
+
+  const v = new THREE.Vector3();
+  let nextNear = 0, nextMap = 0;
+  return {
+    progress(text) {
+      $('loading').hidden = !text;
+      $('loading').textContent = text || '';
+    },
+    update() {
+      const now = performance.now(), p = camera.position;
+      if (now > nextNear) {
+        nextNear = now + 300;
+        shown = city.poi.map(q => ({ q, d: Math.hypot(q.x - p.x, q.z - p.z) }))
+          .filter(o => o.d < (controls.mode === 'walk' ? 160 : 400)).sort((a, b) => a.d - b.d).slice(0, pool.length)
+          .map(o => ({ ...o, y: ground.heightAt(o.q.x, o.q.z) + 14 }));
+        pool.forEach((d, i) => { d.textContent = shown[i]?.q.n || ''; });
+      }
+      const placed = [];
+      if (labelsOn) pool.forEach((d, i) => {
+        const o = shown[i];
+        if (o) v.set(o.q.x, o.y, o.q.z).project(camera);
+        let visible = o && v.z < 1 && Math.abs(v.x) < 1 && Math.abs(v.y) < 1;
+        if (visible) { // nearest first; skip labels that would overlap one already placed
+          const X = (v.x + 1) * innerWidth / 2, Y = (1 - v.y) * innerHeight / 2, w = o.q.n.length * 4 + 14;
+          visible = !placed.some(q => Math.abs(q[0] - X) < q[2] + w && Math.abs(q[1] - Y) < 26);
+          if (visible) placed.push([X, Y, w]);
+        }
+        d.style.display = visible ? '' : 'none';
+        if (visible) d.style.transform = `translate(${(v.x + 1) * innerWidth / 2}px, ${(1 - v.y) * innerHeight / 2}px) translate(-50%, -100%)`;
+      });
+      needle.style.transform = `rotate(${-controls.yaw}rad)`;
+      if (now > nextMap) {
+        nextMap = now + 100;
+        const { width: w, height: h } = mm.canvas;
+        mm.clearRect(0, 0, w, h);
+        mm.drawImage(base, w / 2 - (p.x - minX) * S, h / 2 - (p.z - minZ) * S);
+        mm.save();
+        mm.translate(w / 2, h / 2); mm.rotate(controls.yaw);
+        mm.fillStyle = '#ff6b4a'; mm.beginPath();
+        mm.moveTo(0, -9); mm.lineTo(6, 7); mm.lineTo(0, 3); mm.lineTo(-6, 7); mm.fill();
+        mm.restore();
+      }
+    },
+  };
+}
