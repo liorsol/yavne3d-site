@@ -4,7 +4,7 @@ import { rng, segDist, inPoly, ringM } from './buildings.js';
 import * as T from './textures.js';
 
 const STEP = 8, DETAIL_DIST = 700, WALL_DIST = 900, GRID = 40, ROAD = .04, CURB = .17;
-const [DRIVE, PAINT, DASH, WALK, KERB, STRIPE, DIRT, BALLAST, STEEL, FOOT, ZEBRA, COURT] = Array(12).keys();
+const [DRIVE, PAINT, DASH, WALK, KERB, STRIPE, DIRT, BALLAST, STEEL, FOOT, ZEBRA, COURT, POOL] = Array(13).keys();
 const C = h => new THREE.Color(h);
 
 const material = () => T.scanned({ vertexColors: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }, 'street', `
@@ -26,6 +26,7 @@ const material = () => T.scanned({ vertexColors: true, side: THREE.DoubleSide, p
     col*=mix(vec3(1),tx(${T.CONCRETE},vec2(a,vP.y+p.x)*.5),.8)*(1.-.5*near*step(.975,fract(a)))*(.75+.4*fbm(p*2.3)); rough=.8;
   } else if(k==${DIRT}){ col*=tx(${T.SOIL},p*.35)*(.8+.4*mid); n=nx(${T.SOIL},p*.35); }
   else if(k==${BALLAST}){ col*=tx(${T.GRAVEL},p*.5); n=nx(${T.GRAVEL},p*.5)*1.5; if(fract(a/.65)<.38) col*=mix(1.,.6,near); }
+  else if(k==${POOL}){ vec2 q=p+vec2(sin(p.y*1.7+uTime*.8),cos(p.x*1.9-uTime*.7))*.22; float c=1.-abs(vn(q*1.6+uTime*.25)-vn(q*1.6-uTime*.2+7.))*3.2; col*=.82+.5*pow(clamp(c,0.,1.),5.)*near; n=(vec2(vn(p*2.1+uTime*.7),vn(p.yx*2.1-uTime*.6+9.))-.5)*.14; rough=.06; }
   else if(k==${COURT}){ col*=mix(vec3(1),tx(${T.ASPHALT},p*.6),.5)*(.85+.3*mid); }
   else { rough=.35; metal=.8; }
   if(up) wn=normalize(wn+vec3(n.x,0.,n.y)*near*sign(wn.y));
@@ -130,7 +131,7 @@ export function createStreets(city, st, ground, scene) {
   surface(st.walk, CURB, WALK, (x, z) => PV[zone(x, z) < .5 ? 0 : zone(x, z) < .8 ? 1 : 2], true);
   surface(st.foot, .06, FOOT, C('#b0a392'));
 
-  const LOT = { asphalt: [ROAD, DRIVE], brick: [ROAD, FOOT], pavers: [.06, FOOT], concrete: [.07, COURT], rubber: [.07, COURT], turf: [.06, COURT], bike: [.075, COURT] };
+  const LOT = { asphalt: [ROAD, DRIVE], brick: [ROAD, FOOT], pavers: [.06, FOOT], concrete: [.07, COURT], rubber: [.07, COURT], turf: [.06, COURT], bike: [.075, COURT], pool: [.075, POOL] };
   for (const [kind, color, ...rings] of st.surf || []) surface([rings], ...LOT[kind], C(color), false, true);
 
   // kerbs: road on the right of the line, stone body to the left

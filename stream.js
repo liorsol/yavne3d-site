@@ -18,12 +18,20 @@ function walkLine(l, step) {   // [[x,z]...] -> points every `step` metres with 
 }
 const ramp = (P, d) => { for (let i = 1; i < P.length; i++) if (d <= P[i][0]) return P[i - 1][1] + (P[i][1] - P[i - 1][1]) * (d - P[i - 1][0]) / (P[i][0] - P[i - 1][0]); return 0; };
 
+const segs = (x, z, l, closed) => { let best = 1e9; for (let i = 0; i + (closed ? 0 : 1) < l.length; i++) { const [ax, az] = l[i], [bx, bz] = l[(i + 1) % l.length], dx = bx - ax, dz = bz - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz))); best = Math.min(best, Math.hypot(x - ax - dx * t, z - az - dz * t)); } return best; };
+const inside = (x, z, r) => { let c = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++) if (r[i][1] > z !== r[j][1] > z && x < (r[j][0] - r[i][0]) * (z - r[i][1]) / (r[j][1] - r[i][1]) + r[i][0]) c = !c; return c; };
+// a hill the 20 m elevation grid is too coarse for: full `rise` inside `top`, nothing outside `foot`
+export const moundAt = ({ foot, top, rise }, x, z) => {
+  if (!inside(x, z, foot)) return 0;
+  if (inside(x, z, top)) return rise;
+  const a = segs(x, z, foot, true), t = a / (a + segs(x, z, top, true));
+  return rise * t * t * (3 - 2 * t);
+};
+
 export function createStream(st, base) {
-  const list = st.channel || [];
-  if (!list.length) return null;
+  const list = st.channel || [], mounds = st.mounds || [];
+  if (!list.length && !mounds.length) return null;
   const [c0, r0] = chunkOf(0, 0), [X0, Z0] = chunkOrigin(c0, r0), cells = new Map(), ij = (x, z) => [Math.floor((x - X0) / CELL), Math.floor((z - Z0) / CELL)];
-  const segs = (x, z, l, closed) => { let best = 1e9; for (let i = 0; i + (closed ? 0 : 1) < l.length; i++) { const [ax, az] = l[i], [bx, bz] = l[(i + 1) % l.length], dx = bx - ax, dz = bz - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz))); best = Math.min(best, Math.hypot(x - ax - dx * t, z - az - dz * t)); } return best; };
-  const inside = (x, z, r) => { let c = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++) if (r[i][1] > z !== r[j][1] > z && x < (r[j][0] - r[i][0]) * (z - r[i][1]) / (r[j][1] - r[i][1]) + r[i][0]) c = !c; return c; };
   for (const c of list) {
     const W = c.section[c.section.length - 1][0], relief = (x, z) => { const d = segs(x, z, c.line); return d >= W || !inside(x, z, c.within) ? 0 : ramp(c.section, d) * Math.min(1, segs(x, z, c.within, true) / FADE); };
     for (const p of walkLine(c.line, CELL / 2)) for (let o = -W - CELL; o <= W + CELL; o += CELL / 2) for (let q = -W - CELL; q <= W + CELL; q += CELL / 2) {
@@ -34,17 +42,29 @@ export function createStream(st, base) {
       cells.set(k, any && { i, j, h });
     }
   }
+  for (const m of mounds) {
+    const X = m.foot.map(p => p[0]), Z = m.foot.map(p => p[1]), [i0, j0] = ij(Math.min(...X), Math.min(...Z)), [i1, j1] = ij(Math.max(...X), Math.max(...Z));
+    for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) {
+      const h = new Float32Array((N + 1) ** 2);
+      for (let v = 0; v <= N; v++) for (let u = 0; u <= N; u++) { const x = X0 + (i + u / N) * CELL, z = Z0 + (j + v / N) * CELL; h[v * (N + 1) + u] = base(x, z) + moundAt(m, x, z); }
+      cells.set(i + ',' + j, { i, j, h });
+    }
+  }
   const height = (x, z) => {
     const [i, j] = ij(x, z), c = cells.get(i + ',' + j);
     if (!c) return null;
     let u = ((x - X0) / CELL - i) * N, v = ((z - Z0) / CELL - j) * N; const a = Math.min(N - 1, u | 0), b = Math.min(N - 1, v | 0), k = b * (N + 1) + a, h = c.h; u -= a; v -= b;
     return (h[k] * (1 - u) + h[k + 1] * u) * (1 - v) + (h[k + N + 1] * (1 - u) + h[k + N + 2] * u) * v;
   };
-  const decks = (st.decks || []).map(([kind, w, rise, a, b]) => {
-    const L = Math.hypot(b[0] - a[0], b[1] - a[1]), tx = (b[0] - a[0]) / L, tz = (b[1] - a[1]) / L, ya = base(...a) + .06, yb = base(...b) + .06, y = s => ya + (yb - ya) * s / L + rise * Math.sin(Math.PI * Math.min(1, Math.max(0, s / L)));
-    return { kind, w, a, L, tx, tz, y, at: (s, o) => [a[0] + tx * s - tz * o, a[1] + tz * s + tx * o] };
+  const decks = (st.decks || []).map(([kind, w, rise, a, b, runs]) => {
+    const L = Math.hypot(b[0] - a[0], b[1] - a[1]), tx = (b[0] - a[0]) / L, tz = (b[1] - a[1]) / L, stairs = kind === 'stairs', on = stairs ? (x, z) => height(x, z) ?? base(x, z) : base, ya = on(...a) + .06, yb = on(...b) + .06, y = stairs ? s => ya + (yb - ya) * runs.reduce((t, [p, q]) => t + Math.min(1, Math.max(0, (s - p) / (q - p))), 0) / runs.length : s => ya + (yb - ya) * s / L + rise * Math.sin(Math.PI * Math.min(1, Math.max(0, s / L)));
+    return { kind, w, a, L, tx, tz, y, runs, climb: yb - ya, at: (s, o) => [a[0] + tx * s - tz * o, a[1] + tz * s + tx * o] };
   });
   const deck = (x, z) => { for (const d of decks) { const px = x - d.a[0], pz = z - d.a[1], s = px * d.tx + pz * d.tz; if (s >= 0 && s <= d.L && Math.abs(pz * d.tx - px * d.tz) <= d.w / 2) return d.y(s); } return null; };
+  for (const d of decks) if (d.kind === 'stairs') for (const c of cells.values()) if (c) for (let k = 0; k < c.h.length; k++) {   // the slope meets the stairs
+    const px = X0 + (c.i + k % (N + 1) / N) * CELL - d.a[0], pz = Z0 + (c.j + Math.floor(k / (N + 1)) / N) * CELL - d.a[1], s = px * d.tx + pz * d.tz, o = Math.abs(pz * d.tx - px * d.tz) - d.w / 2 - CELL / N;
+    if (s > 0 && s < d.L && o < 5) { const t = Math.max(0, o / 5), e = d.y(s) - .16; c.h[k] = e + (c.h[k] - e) * t * t * (3 - 2 * t); }
+  }
   const skip = (cx, cy, i, j) => !!cells.get((cx - c0) * 32 + i + ',' + ((cy - r0) * 32 + j));
 
   function draw(scene, ground) {
@@ -82,6 +102,12 @@ export function createStream(st, base) {
         if (!i || i === n - 1) for (const s of i || n === 1 ? [b, a] : [a]) out.quad(v(s, o0, y0), v(s, o1, y0), v(s, o1, y1), v(s, o0, y1), col); } };
     const tube = (A, B, r, col, sides = 10) => { const u = new THREE.Vector3(B[0] - A[0], B[1] - A[1], B[2] - A[2]).normalize(), a = new THREE.Vector3().crossVectors(u, Math.abs(u.y) > .9 ? new THREE.Vector3(1, 0, 0) : UP).normalize(), b = new THREE.Vector3().crossVectors(u, a), at = (P, i) => { const t = i / sides * 6.2832, c = Math.cos(t) * r, s = Math.sin(t) * r; return [P[0] + a.x * c + b.x * s, P[1] + a.y * c + b.y * s, P[2] + a.z * c + b.z * s]; }; for (let i = 0; i < sides; i++) steel.quad(at(A, i), at(A, i + 1), at(B, i + 1), at(B, i), col); };
     for (const d of decks) {
+      if (d.kind === 'stairs') {
+        const h = d.w / 2, tread = C('#6d4a41'), nose = C('#4f342e'), pave = C('#94705f'), n = Math.max(1, Math.round(d.climb / d.runs.length / .155)); let s = 0;
+        const slab = (a, b, y, c) => { const q = (t, o, k) => { const [x, z] = d.at(t, o); return [x, k, z]; }; body.quad(q(a, -h, y), q(b, -h, y), q(b, h, y), q(a, h, y), c); for (const o of [-h, h]) body.quad(q(a, o, y - 1), q(b, o, y - 1), q(b, o, y), q(a, o, y), nose); body.quad(q(a, -h, y - 1), q(a, h, y - 1), q(a, h, y), q(a, -h, y), nose); };
+        for (const [a, b] of [...d.runs, [d.L, d.L]]) { slab(s, a, d.y(a), pave); for (let i = 0; i < n && b > a; i++) slab(a + (b - a) * i / n, a + (b - a) * (i + 1) / n, d.y(a) + d.climb / d.runs.length * (i + 1) / n, tread); s = b; }
+        continue;
+      }
       const h = d.w / 2, P = (s, o, y) => { const [x, z] = d.at(s, o); return [x, d.y(s) + y, z]; };
       if (d.kind === 'road') {
         box(body, d, 0, d.L, -h, h, -.75, -.02, C('#a9a49a')); box(body, d, 0, d.L, -3.6, 3.6, -.02, .03, C('#4b4a48'));

@@ -32,6 +32,23 @@ export function parkFurniture({ part, box, leg, flat }) {
     sticks: h => [[.35, .1, .5], [-.3, .25, -1.1], [0, -.35, 1.5]].map(([x, z, lean], i) => rod([x * .5, -.1, z * .5], [x * .5 + lean * .9, h * (1 - i * .08), z * .5 + lean * .35], .075, 0xe9e8e2, 8)),
     balls: () => [ball(.72, -1.5, .7, 0, 0x9a5a14), ball(.82, 0, .8, -.9, 0x6a1a10), ball(.75, 1.3, .73, .1, 0x9a5a14)],
     pod: () => [part(new THREE.SphereGeometry(.62, 16, 9, 0, 6.3, 0, 2.2).scale(1.05, .8, .9).rotateZ(.35).translate(0, .42, 0), 0xc9c5ba)],
+    dove: s => {   // seated white dove on a rough slab: rings along the spine from tail to crown, [forward, up, half height, half width]
+      const S = [[-1.2, .3, .02, .1], [-.95, .34, .08, .2], [-.6, .45, .25, .33], [-.2, .55, .43, .46], [.12, .62, .5, .5], [.34, .84, .4, .4], [.44, 1.06, .27, .27], [.48, 1.24, .19, .18], [.52, 1.38, .19, .18], [.55, 1.5, .15, .15], [.56, 1.57, .02, .02]], n = 14, T = [];
+      const P = S.flatMap(([x, y, a, b], i) => { const p = S[Math.max(0, i - 1)], q = S[Math.min(S.length - 1, i + 1)], l = Math.hypot(q[0] - p[0], q[1] - p[1]); return Array.from({ length: n }, (_, k) => { const t = k / n * 6.2832, u = Math.cos(t) * a; return [(x - (q[1] - p[1]) / l * u) * s, Math.max(0, y + (q[0] - p[0]) / l * u) * s, Math.sin(t) * b * s]; }).flat(); });
+      for (let i = 0; i + 1 < S.length; i++) for (let k = 0; k < n; k++) { const a = i * n + k, b = i * n + (k + 1) % n; T.push(a, a + n, b + n, a, b + n, b); }
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(P.length / 3 * 2), 2)); g.setIndex(T); g.computeVertexNormals();
+      g.translate(0, .26, 0);
+      const slab = Array.from({ length: 9 }, (_, i) => pole(1 + .16 * Math.sin(i * 2.3), i * .698)).map(([x, z]) => [x * 1.45 - .3, z * .85]), top = slab.map(([x, z]) => [x * .93, .28, z * .93]);
+      return [part(g, 0xf1f0ea), flat(slab.flatMap(([x, z], i) => { const j = (i + 1) % 9, a = [x, -.1, z], b = [slab[j][0], -.1, slab[j][1]]; return [[a, b, top[j]], [a, top[j], top[i]], [[0, .3, 0], top[i], top[j]]].map(t => t.slice().reverse()); }), [0x8f8271]), part(new THREE.ConeGeometry(.06 * s, .22 * s, 8).rotateZ(-1.75).translate(.76 * s, 1.37 * s + .26, 0), 0xe4dfd0), ...[-1, 1].map(o => ball(.03 * s, .64 * s, 1.43 * s + .26, o * .13 * s, 0x9c2a22))]; },
+    flume: (r, open, colors, path) => {   // water slide: bands of colour along [x, y, z]..., half a pipe when open, on posts
+      const curve = new THREE.CatmullRomCurve3(path.map(p => V(...p)), false, 'centripetal'), n = Math.round(curve.getLength() / .9), m = open ? 7 : 10, B = colors.map(() => []), out = [];
+      const ring = i => { const p = curve.getPointAt(i / n), t = curve.getTangentAt(i / n), s = V(-t.z, 0, t.x).normalize(), u = V().crossVectors(s, t).negate(); if (u.y < 0) u.negate(); return Array.from({ length: m + 1 }, (_, k) => { const a = open ? Math.PI * (1 + k / m) : 6.2832 * k / m; return p.clone().addScaledVector(s, Math.cos(a) * r).addScaledVector(u, Math.sin(a) * r * (open ? 1.1 : 1)).toArray(); }); };
+      for (let i = 0; i < n; i++) { const a = ring(i), b = ring(i + 1), T = B[Math.floor(i / 5) % colors.length]; for (let k = 0; k < m; k++) { T.push([a[k], b[k + 1], b[k]], [a[k], a[k + 1], b[k + 1]]); if (open) T.push([a[k], b[k], b[k + 1]], [a[k], b[k + 1], a[k + 1]]); } }
+      B.forEach((T, i) => T.length && out.push(flat(T, [colors[i]])));
+      for (let i = 4; i < n; i += 8) { const p = curve.getPointAt(i / n); out.push(rod([p.x, p.y - 7, p.z], [p.x, p.y - r, p.z], .16, 0xe2c7a6, 8)); }
+      return out; },
+    slidetower: (w, d, h, c) => [...[-1, 1].flatMap(x => [-1, 1].map(z => leg(h + 3.2, x * w / 2, z * d / 2, 0xe2c7a6, .16))), box(w + .4, .18, d + .4, 0, h, 0, 0xb9bcbd), part(new THREE.BoxGeometry(w + 1.6, .1, d + 1.6).rotateX(.1).translate(0, h + 3.2, 0), c), ...[-1, 1].flatMap(z => [.55, 1.05].map(y => rod([-w / 2, h + y, z * d / 2], [w / 2, h + y, z * d / 2], .03, 0xe9ebea, 5))),
+      ...Array.from({ length: Math.round(h / .19) }, (_, i) => box(1.4, .06, .3, -w / 2 + 1, .19 * (i + 1), d / 2 + .3 + (Math.round(h / .19) - i) * .28, 0x9da2a4)), ...[.3, 1.7].map(x => rod([-w / 2 + x, .9, d / 2 + .4 + h / .19 * .28], [-w / 2 + x, h + 1, d / 2 + .3], .03, 0xe9ebea, 5))],
     postnet: (w, h) => [leg(h, 0, -w / 2, 0xd9dcdc, .06), leg(h, 0, w / 2, 0xd9dcdc, .06), box(.02, .07, w, 0, h - .05, 0, 0xf0f0ee), box(.02, .05, w, 0, h - .95, 0, 0xf0f0ee), ...Array.from({ length: Math.round(w / .5) }, (_, i) => box(.012, .9, .012, 0, h - .5, -w / 2 + .25 + i * .5, 0xd0d3d3))],
   };
 }

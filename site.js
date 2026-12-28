@@ -1,3 +1,5 @@
+import { moundAt } from './stream.js';
+
 // Plots described element by element (build/plot.py -> data/sites.json): cut the generic pieces out, put the real ones in.
 export function applySites(city, st, land, s) {
   for (const [k, n] of Object.entries(s.of)) if (n !== (k === 'trees' ? city.trees.length / 3 : st[k].length)) { console.warn('sites.json is older than streets.json: run build/details.py'); return; }
@@ -6,8 +8,9 @@ export function applySites(city, st, land, s) {
   city.trees = city.trees.filter((_, i) => !gone.has(Math.floor(i / 3)));
   const dark = new Set(s.drop.lamps); city.lamps = city.lamps.filter((_, i) => !dark.has(i >> 1));
   st.bed = st.bed.filter((_, i) => !s.drop.bed.includes(i)).concat(s.add.bed);
-  Object.assign(st, { surf: s.surf, plants: s.plants, props: s.props, marks: s.marks, sails: s.sails, channel: s.channel, decks: s.decks, cars: s.curb, nopark: new Set([...s.nopark, ...s.own]), own: new Set(s.own), paved: s.paved, round: st.round.filter((_, i) => !s.drop.round.includes(i)) });
+  Object.assign(st, { surf: s.surf, plants: s.plants, props: s.props, marks: s.marks, sails: s.sails, channel: s.channel, mounds: s.mounds, decks: s.decks, cars: s.curb, nopark: new Set([...s.nopark, ...s.own]), own: new Set(s.own), paved: s.paved, round: st.round.filter((_, i) => !s.drop.round.includes(i)) });
   for (const i of s.hide || []) Object.assign(city.buildings[i], { own: 1, base: Infinity, h: -1e4 });   // shade sails and tents that were read as buildings
+  for (const m of s.mounds || []) for (const b of city.buildings) { const r = b.r[0], n = r.length / 2; let x = 0, z = 0; for (let i = 0; i < n; i++) { x += r[2 * i] / 10 / n; z += r[2 * i + 1] / 10 / n; } b.y += moundAt(m, x, z); }
   for (const i of s.bridges || []) city.roads[i].hide = 1;   // drawn as decks
   const { x0, z0, px, w, data } = land;
   const fill = (r, f) => {   // scanline over the ground map, ring in dm
