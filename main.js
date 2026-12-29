@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { Sky } from 'three/addons/objects/Sky.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
@@ -10,6 +11,8 @@ import { createControls } from './controls.js';
 import { createUI } from './ui.js';
 import { createBuildings, collider } from './buildings.js';
 import { createSigns } from './signs.js';
+import { createInfo } from './info.js';
+import { createNames } from './names.js';
 import { applyDetails } from './detail.js';
 import { applySites } from './site.js';
 import { readLandmark, placeLandmark, drawLandmark } from './landmark.js';
@@ -38,7 +41,9 @@ const params = new URLSearchParams(location.search || localStorage.getItem('view
 const num = (k, d) => Number.isFinite(parseFloat(params.get(k))) ? parseFloat(params.get(k)) : d;
 
 const renderer = new THREE.WebGLRenderer({ canvas: document.getElementById('view'), antialias: false, powerPreference: 'high-performance' });
-const maxRatio = Math.min(devicePixelRatio, 2);
+// ?lite=1 (build/look.py on software rendering): no ambient occlusion or bloom, small shadow maps
+const lite = new URLSearchParams(location.search).get('lite') === '1', SHADOW = lite ? 1024 : 4096;
+const maxRatio = lite ? 1 : Math.min(devicePixelRatio, 2);
 let ratio = maxRatio;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -63,7 +68,7 @@ vec3 s(vec2 o){return film(texture2D(tDiffuse,u+o*px).rgb);}
 void main(){ vec3 c=s(vec2(0)); c=clamp(c+(c*4.-s(vec2(1,0))-s(vec2(-1,0))-s(vec2(0,1))-s(vec2(0,-1)))*.1,0.,1.);
 c=mix(vec3(dot(c,vec3(.2126,.7152,.0722))),c,1.1); c=pow(c,vec3(1./2.2)); c=mix(c,c*c*(3.-2.*c),.16);
 vec2 v=u-.5; c*=1.-.32*dot(v,v); c+=(fract(sin(dot(u+t,vec2(12.9898,78.233)))*43758.5453)-.5)*.012; gl_FragColor=vec4(c,1.); }` });
-composer.addPass(ao); composer.addPass(bloom); composer.addPass(grade);
+composer.addPass(lite ? new RenderPass(scene, camera) : ao); if (!lite) composer.addPass(bloom); composer.addPass(grade);
 
 function resize() {
   renderer.setPixelRatio(ratio);
@@ -109,12 +114,12 @@ let envTarget = null, envDirty = true, envAt = 0;
 
 const sun = new THREE.DirectionalLight(0xffffff, 3);
 sun.castShadow = true;
-sun.shadow.mapSize.set(4096, 4096);
+sun.shadow.mapSize.set(SHADOW, SHADOW);
 sun.shadow.bias = -0.0002;
 sun.shadow.autoUpdate = false;
 const farSun = new THREE.DirectionalLight(0x000000, 1), FAR_HALF = 1500;
 farSun.castShadow = true;
-farSun.shadow.mapSize.set(4096, 4096);
+farSun.shadow.mapSize.set(SHADOW, SHADOW);
 farSun.shadow.autoUpdate = false;
 farSun.shadow.normalBias = 1.2; farSun.shadow.bias = -0.0004;
 Object.assign(farSun.shadow.camera, { left: -FAR_HALF, right: FAR_HALF, top: FAR_HALF, bottom: -FAR_HALF, near: 100, far: 7000 });
@@ -172,7 +177,7 @@ const fwd = new THREE.Vector3(), center = new THREE.Vector3();
 function updateShadow(ground) {
   const p = camera.position, floor = ground.heightAt(p.x, p.z);
   const half = Math.round(clamp(175 + (p.y - floor - 40) * 1.5, 175, 900) / 25) * 25;
-  const cam = sun.shadow.camera, texel = 2 * half / 4096, resized = cam.right !== half, now = performance.now();
+  const cam = sun.shadow.camera, texel = 2 * half / SHADOW, resized = cam.right !== half, now = performance.now();
   if (resized) {
     Object.assign(cam, { left: -half, right: half, top: half, bottom: -half, near: 100, far: 4000 });
     cam.updateProjectionMatrix();
@@ -181,7 +186,7 @@ function updateShadow(ground) {
   camera.getWorldDirection(fwd).setY(0).normalize();
   center.copy(p).addScaledVector(fwd, half * 0.5).setY(floor);
   // the city stands still: a new map only after moving, and twice a second for what is loaded or swapped
-  if (resized || center.distanceTo(nearAt) > half * .04 || now - nearTime > 500) {
+  if (resized || center.distanceTo(nearAt) > half * .04 || !lite && now - nearTime > 500) {
     nearAt.copy(center); nearTime = now;
     // snap to shadow texels so edges do not shimmer while moving
     const r = center.dot(right), u = center.dot(up);
@@ -208,6 +213,7 @@ async function init() {
   const materials = T.loadTextures();
   const [city, details, sites, own, st, land, cars] = await Promise.all([get('city.json', r => r.json()), get('details.json', r => r.json()), get('sites.json', r => r.json()), get('landmark.bin.gz', async r => readLandmark(await gunzip(r))).catch(e => console.warn('landmark', e)), get('streets.json', r => r.json()),
     get('land.bin.gz', async r => new Uint8Array(await gunzip(r))), get('cars.glb', async r => (await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).parseAsync(await r.arrayBuffer(), '')).scene)]);
+  const facts = city.buildings.map(b => [b.f, b.h]);   // before the plans reshape them
   if (params.get('details') !== '0') { applyDetails(city, details); applySites(city, st, { ...st.land, data: land }, sites); }
   const mark = own && params.get('details') !== '0' ? placeLandmark(city, st, { ...st.land, data: land }, own, terrain(city)) : null;
   const col = collider(city, mark), ground = createGround(city, { ...st.land, data: land }, scene, mark, st);
@@ -218,6 +224,8 @@ async function init() {
   const props = createProps(city, st, streets, buildings.acs, col, ground, cars, scene);
   const plants = createPlants(city, st, streets, ground, scene, renderer, col.blocked);
   createRoundabout(scene, ground);
+  let names;
+  const named = createNames(city, ground, scene).then(n => { names = n; }, e => console.warn('street names', e));
   const controls = createControls(camera, renderer.domElement, { ground, collider: col });
   Object.assign(window.__app, { city, controls, ao, composer, sun, sky, grade, plants });
 
@@ -228,6 +236,8 @@ async function init() {
     yaw: num('yaw', 0), pitch: num('pitch', mode === 'walk' ? 0 : -28),
   });
   const ui = createUI({ city, controls, ground, camera, hour: hour0, onTime: h => { hour = h; setTime(h); }, showCard: params.get('ui') !== '0' });
+
+  createInfo({ city, facts, controls, ground, camera, scene });
 
   // the address keeps the view, so that a refresh comes back to the same spot
   let hour = hour0;
@@ -256,15 +266,16 @@ async function init() {
     props.update(camera);
     streets.update(camera);
     plants.update(camera);
+    names?.update(camera, ui.streets, night);
     sky.position.copy(camera.position);
     updateEnvironment(now);
     updateShadow(ground);
-    composer.render();
+    if (!lite || !loading) composer.render();   // slow frames would hold up the downloads
     ui.update();
 
     if (loading) {
       const done = T.progress();
-      if (done >= 1 || now - started > 60000) { loading = false; ui.progress(''); Promise.all([materials, signs]).then(resolveReady); }
+      if (done >= 1 || now - started > 60000) { loading = false; ui.progress(''); Promise.all([materials, signs, named]).then(resolveReady); }
       else ui.progress(`טוען חומרים… ${Math.round(done * 100)}%`);
     }
     // adaptive resolution

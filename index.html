@@ -28,12 +28,26 @@
   #needle { position: absolute; inset: 0; text-align: center; font-weight: 700 }
   #needle::before { content: "▲"; display: block; color: #ff6b4a; font-size: 12px; margin-top: 4px }
   .label { position: fixed; top: 0; left: 0; padding: 2px 8px; border-radius: 6px; background: rgb(22 28 36 / .65); white-space: nowrap; font-size: 12px; pointer-events: none }
+  .label.road { background: none; padding: 0 4px; font-weight: 600; text-shadow: 0 0 3px #161c24, 0 0 3px #161c24, 0 1px 4px #161c24 }
   #card { position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); width: min(340px, 86vw); padding: 20px 24px; text-align: center }
   #card dl { display: grid; grid-template-columns: auto 1fr; gap: 2px 14px; text-align: start }
   #card dt { font-weight: 600; direction: ltr; text-align: end } #card dd { margin: 0 }
   #loading { bottom: 40px; left: 50%; transform: translateX(-50%); padding: 6px 16px }
   #attr { position: fixed; bottom: 0; left: 0; right: 0; padding: 2px 8px; font-size: 11px; text-align: center; background: rgb(0 0 0 / .45) }
   #forward { position: fixed; bottom: 44px; left: 20px; width: 72px; height: 72px; border-radius: 50%; font-size: 28px; background: rgb(22 28 36 / .7); touch-action: none; user-select: none; display: none }
+  #street { bottom: 34px; left: 50%; transform: translateX(-50%); padding: 3px 12px; white-space: nowrap; font-size: 13px; pointer-events: none }
+  #info { top: 68px; left: 12px; width: min(300px, calc(100vw - 24px)); max-height: calc(100vh - 190px); overflow: auto; box-sizing: border-box; padding: 12px 16px; overflow-wrap: anywhere }
+  #info:focus { outline: none }
+  #info h2 { margin: 0; padding-left: 32px; font-size: 18px; line-height: 1.35 }
+  #info p { margin: 4px 0 } #info .dim { opacity: .65; font-size: 12px }
+  #info details { margin-top: 8px } #info summary { cursor: pointer } #info ul { margin: 4px 0; padding-right: 18px }
+  #info a { display: block; margin-top: 8px; color: #ffd27a }
+  #infoClose { position: absolute; top: 8px; left: 8px; padding: 2px 9px }
+  @media (max-width: 600px) {
+    #info { top: auto; bottom: 52px; left: 8px; right: 8px; width: auto; max-height: 42vh }
+    #info:not([hidden]) ~ #forward { bottom: calc(42vh + 60px) }
+    #info:not([hidden]) ~ #street { display: none }
+  }
   @media (pointer: coarse) { #forward { display: block } #map { width: 120px; height: 120px } }
 </style>
 <script type="importmap">
@@ -50,12 +64,14 @@
 <body>
 <canvas id="view" aria-label="מודל תלת־ממדי של יבנה"></canvas>
 <div id="labels"></div>
+<div id="streetLabels"></div>
 <div id="top" class="panel">
   <input id="search" type="search" placeholder="חיפוש מקום או רחוב…" aria-label="חיפוש מקום או רחוב" autocomplete="off">
   <ul id="results"></ul>
   <div class="row">
     <button id="mode" type="button" title="החלפת מצב (F)"></button>
     <button id="labelsBtn" type="button" aria-pressed="true">תוויות</button>
+    <button id="streetsBtn" type="button" aria-pressed="true">רחובות</button>
   </div>
   <div class="row">
     <input id="time" type="range" min="0" max="23.75" step="0.25" aria-label="שעה ביום">
@@ -77,6 +93,11 @@
   <button id="startFly" type="button">תעופה מעל העיר</button>
   <button id="startWalk" type="button">הליכה ברחוב</button>
 </div>
+<div id="street" class="panel" hidden></div>
+<aside id="info" class="panel" role="dialog" tabindex="-1" hidden>
+  <button id="infoClose" type="button" aria-label="סגירה">✕</button>
+  <div id="infoBody"></div>
+</aside>
 <div id="loading" class="panel" role="status">טוען נתונים…</div>
 <button id="forward" type="button" aria-label="קדימה">▲</button>
 <footer id="attr">Materials: Poly Haven (CC0) | Trees: ez-tree | Horizon: Esri, Vantor, Earthstar Geographics | © OpenStreetMap contributors, Overture Maps, Microsoft | נקודות עניין: עיריית יבנה</footer>

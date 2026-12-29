@@ -5,7 +5,7 @@ const EYE = 1.7, RADIUS = 0.35, GRAVITY = 16, RAD = Math.PI / 180;
 export function createControls(camera, dom, { ground, collider }) {
   const keys = new Set();
   let feet = 0, vy = 0, onFloor = true, flySpeed = 30, tween = null, drag = null;
-  const api = { mode: 'fly', yaw: 0, pitch: 0, touchForward: false, onMode: null };
+  const api = { mode: 'fly', yaw: 0, pitch: 0, touchForward: false, onMode: null, onClick: null };
   camera.rotation.order = 'YXZ';
 
   const blocked = (x, z, y) => collider.blocked(x, z, RADIUS, y + 0.3);
@@ -85,9 +85,13 @@ export function createControls(camera, dom, { ground, collider }) {
     drag = { id: e.pointerId, x: e.clientX, y: e.clientY, moved: 0, type: e.pointerType };
     dom.setPointerCapture?.(e.pointerId);
   });
-  dom.addEventListener('pointerup', () => {
-    if (drag && drag.type === 'mouse' && drag.moved < 5 && !document.pointerLockElement) api.lock();
+  dom.addEventListener('pointerup', async e => {
+    const d = drag;
     drag = null;
+    if (!d || d.id !== e.pointerId || d.moved >= (d.type === 'mouse' ? 5 : 10)) return;
+    // a click that picks something does not lock the pointer
+    const locked = document.pointerLockElement === dom, picked = e.button === 0 && await api.onClick?.(locked ? null : e);
+    if (!picked && d.type === 'mouse' && !locked) api.lock();
   });
   dom.addEventListener('pointercancel', () => { drag = null; });
   addEventListener('pointermove', e => {

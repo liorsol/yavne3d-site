@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { placeNames } from './names.js';
+import { nearestStreet, streetName } from './pick.js';
 
 const $ = id => document.getElementById(id);
 const el = (tag, cls, text) => Object.assign(document.createElement(tag), { className: cls || '', textContent: text || '' });
@@ -55,6 +57,20 @@ export function createUI({ city, controls, ground, camera, hour, onTime, showCar
     labelsBtn.setAttribute('aria-pressed', labelsOn);
   };
   const pool = Array.from({ length: 25 }, () => layer.appendChild(el('div', 'label')));
+  // from the air the names on the asphalt are small: the nearest place of each street in view also floats
+  const streetLayer = $('streetLabels'), streetPool = Array.from({ length: 30 }, () => streetLayer.appendChild(el('div', 'label road')));
+  const spots = placeNames(city.roads, n => n.length * .6).map(o => { const [x, z] = o.pts[o.pts.length >> 1]; return { x, z, n: o.n }; });
+  let above = [];
+
+  const streetsBtn = $('streetsBtn');
+  let streetsOn = localStorage.getItem('streets') !== '0', nextStreet = 0;
+  streetsBtn.setAttribute('aria-pressed', streetsOn);
+  streetsBtn.onclick = () => {
+    streetsOn = !streetsOn;
+    nextStreet = 0;
+    streetsBtn.setAttribute('aria-pressed', streetsOn);
+    localStorage.setItem('streets', streetsOn ? '1' : '0');
+  };
 
   // start card
   if (showCard) $('card').hidden = false;
@@ -94,6 +110,7 @@ export function createUI({ city, controls, ground, camera, hour, onTime, showCar
   const v = new THREE.Vector3();
   let nextNear = 0, nextMap = 0;
   return {
+    get streets() { return streetsOn; },
     progress(text) {
       $('loading').hidden = !text;
       $('loading').textContent = text || '';
@@ -107,19 +124,36 @@ export function createUI({ city, controls, ground, camera, hour, onTime, showCar
           .map(o => ({ ...o, y: ground.heightAt(o.q.x, o.q.z) + 14 }));
         pool.forEach((d, i) => { d.textContent = shown[i]?.q.n || ''; });
       }
+      if (now > nextStreet) {
+        nextStreet = now + 300;
+        if (streetsOn && controls.mode === 'fly') {
+          const seen = new Set();
+          above = spots.map(o => ({ ...o, d: Math.hypot(o.x - p.x, o.z - p.z) })).filter(o => o.d < 1000).sort((a, b) => a.d - b.d).filter(o => {
+            if (seen.has(o.n)) return false;
+            v.set(o.x, o.y = ground.heightAt(o.x, o.z) + 2, o.z).project(camera);
+            return v.z < 1 && Math.abs(v.x) < .95 && Math.abs(v.y) < .95 && seen.add(o.n);
+          }).slice(0, streetPool.length);
+          streetPool.forEach((d, i) => { d.textContent = above[i]?.n || ''; });
+        }
+        const n = streetsOn && controls.mode === 'walk' && nearestStreet(city.roads, p.x, p.z, 4);
+        $('street').hidden = !n;
+        if (n) $('street').textContent = streetName(n);
+      }
       const placed = [];
-      if (labelsOn) pool.forEach((d, i) => {
-        const o = shown[i];
-        if (o) v.set(o.q.x, o.y, o.q.z).project(camera);
-        let visible = o && v.z < 1 && Math.abs(v.x) < 1 && Math.abs(v.y) < 1;
-        if (visible) { // nearest first; skip labels that would overlap one already placed
-          const X = (v.x + 1) * innerWidth / 2, Y = (1 - v.y) * innerHeight / 2, w = o.q.n.length * 4 + 14;
+      const place = (d, x, y, z, n) => { // nearest first; skip labels that would overlap one already placed
+        let visible = !!n;
+        if (visible) { v.set(x, y, z).project(camera); visible = v.z < 1 && Math.abs(v.x) < 1 && Math.abs(v.y) < 1; }
+        if (visible) {
+          const X = (v.x + 1) * innerWidth / 2, Y = (1 - v.y) * innerHeight / 2, w = n.length * 4 + 14;
           visible = !placed.some(q => Math.abs(q[0] - X) < q[2] + w && Math.abs(q[1] - Y) < 26);
-          if (visible) placed.push([X, Y, w]);
+          if (visible) { placed.push([X, Y, w]); d.style.transform = `translate(${X}px, ${Y}px) translate(-50%, -100%)`; }
         }
         d.style.display = visible ? '' : 'none';
-        if (visible) d.style.transform = `translate(${(v.x + 1) * innerWidth / 2}px, ${(1 - v.y) * innerHeight / 2}px) translate(-50%, -100%)`;
-      });
+      };
+      if (labelsOn) pool.forEach((d, i) => { const o = shown[i]; place(d, o?.q.x, o?.y, o?.q.z, o?.q.n); });
+      const flying = streetsOn && controls.mode === 'fly';
+      streetLayer.hidden = !flying;
+      if (flying) streetPool.forEach((d, i) => { const o = above[i]; place(d, o?.x, o?.y, o?.z, o?.n); });
       needle.style.transform = `rotate(${-controls.yaw}rad)`;
       if (now > nextMap) {
         nextMap = now + 100;
