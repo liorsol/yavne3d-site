@@ -229,7 +229,7 @@ async function init() {
   const controls = createControls(camera, renderer.domElement, { ground, collider: col });
   // what is on the graphics card needs no second copy here; a lost context starts over, from the view kept in the address
   const drop = function () { this.array = null; };
-  scene.traverse(o => { if (o.geometry) for (const a of [o.geometry.index, ...Object.values(o.geometry.attributes)]) (a?.data || a)?.onUpload(drop); });
+  scene.traverse(o => { if (o.geometry && !o.geometry.boundingSphere) o.geometry.computeBoundingSphere(); if (o.geometry) for (const a of [o.geometry.index, ...Object.values(o.geometry.attributes)]) (a?.data || a)?.onUpload(drop); });
   renderer.domElement.addEventListener('webglcontextrestored', () => location.reload());
   Object.assign(window.__app, { city, controls, ao, composer, sun, sky, grade, plants });
 
