@@ -1,8 +1,9 @@
 import * as THREE from 'three';
+import { phone } from './geo.js';
 
 // Real signs (`signs` in buildings/<slug>/spec.json): drawn once into one picture that all of them share.
 const FONTS = { b: '900 $px Rubik', m: '700 $px Rubik', n: '500 $px Rubik', s: '700 $px "Frank Ruhl Libre"', r: '400 $px "Varela Round"', h: '400 $px "Secular One"', p: '400 $px Pacifico' };
-const WIDTH = 2048, MAX = 4096, GAP = 4, DENSE = 90;   // pixels; DENSE is per metre
+const HALF = phone ? .5 : 1, WIDTH = 2048 * HALF, MAX = 4096 * HALF, GAP = 4, DENSE = 90 * HALF;   // pixels; DENSE is per metre
 
 function draw(ctx, art, k, floating) {
   const text = art[0] === 't';
@@ -50,7 +51,7 @@ export async function createSigns(city, uniforms, scene) {
     for (const a of s.art) draw(ctx, a, k, !s.bg);
     ctx.restore();
   }
-  const map = new THREE.CanvasTexture(canvas); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 8;
+  const map = new THREE.CanvasTexture(canvas); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 8; map.onUpdate = () => { canvas.width = canvas.height = 0; };
   const pos = [], nor = [], uv = [];
   for (const { at: [[ax, az], [bx, bz]], y: [y0, y1], base, W, d = 0, cell: c } of signs) {
     const n = [-(bz - az) / W, 0, (bx - ax) / W], e = d + .03, P = (x, z, y) => [x + n[0] * e, base + y, z + n[2] * e];

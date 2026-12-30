@@ -48,6 +48,22 @@ export function rayPrism({ ring, y0, y1 }, [ox, oy, oz], [dx, dy, dz], max = Inf
   return best;
 }
 
+// (eye, point) -> does a building stand between them? One that the point is in, or on, does not count: a place's name floats inside its own building
+export function hider(list) {
+  const all = new Map();
+  for (const s of list) {
+    const b = all.get(s.i);
+    if (!b) all.set(s.i, { lo: [...s.lo], hi: [...s.hi], parts: [s] });
+    else { b.parts.push(s); for (let a = 0; a < 3; a++) { b.lo[a] = Math.min(b.lo[a], s.lo[a]); b.hi[a] = Math.max(b.hi[a], s.hi[a]); } }
+  }
+  return (o, p) => {
+    const v = p.map((e, a) => e - o[a]), L = Math.hypot(...v), d = v.map(e => e / L);
+    for (const b of all.values())
+      if (boxHit(b, o, d, L) && b.parts.some(s => boxHit(s, o, d, L) && rayPrism(s, o, d, L) < L) && !b.parts.some(s => inRing(p[0], p[2], s.ring))) return true;
+    return false;
+  };
+}
+
 export function rayGround(heightAt, [ox, oy, oz], [dx, dy, dz], max = 6000) {
   const under = t => oy + dy * t < heightAt(ox + dx * t, oz + dz * t);
   for (let a = 0, b = 2; a < max; a = b, b += Math.max(2, b * .02)) if (under(b)) {

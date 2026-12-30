@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { CHUNK, chunkOf, chunkOrigin } from './geo.js';
+import { Floats, CHUNK, chunkOf, chunkOrigin } from './geo.js';
 import * as T from './textures.js';
 import { cellMaterial, detailGeometry } from './detail.js';
 
@@ -89,13 +89,13 @@ export function collider(city, own) {
 
 // triangle soup; vertex = [x,y,z,u?,v?]; winding is flipped to match the wanted normal n
 class Buf {
-  pos = []; nor = []; col = []; uv = []; f = []; seed = []; facade = null;
+  pos = new Floats(); nor = new Floats(); col = new Floats(); uv = new Floats(); f = new Floats(); seed = new Floats(); facade = null;
   tri(a, b, c, n, color) {
     const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
     if ((uy * vz - uz * vy) * n[0] + (uz * vx - ux * vz) * n[1] + (ux * vy - uy * vx) * n[2] < 0) [b, c] = [c, b];
     for (const p of [a, b, c]) {
       this.pos.push(p[0], p[1], p[2]);
-      this.nor.push(...n);
+      this.nor.push(n[0] * 127, n[1] * 127, n[2] * 127, 0);
       if (color) this.col.push(color.r, color.g, color.b);
       if (p.length > 3) this.uv.push(p[3], p[4]);
       if (this.facade) { this.f.push(...this.facade[0]); this.seed.push(this.facade[1]); }
@@ -104,10 +104,11 @@ class Buf {
   quad(a, b, c, d, n, color) { this.tri(a, b, c, n, color); this.tri(a, c, d, n, color); }
   mesh(material, uvName = 'uv') {
     const g = new THREE.BufferGeometry();
-    const set = (name, arr, size) => arr.length && g.setAttribute(name, new THREE.Float32BufferAttribute(arr, size));
-    set('position', this.pos, 3); set('normal', this.nor, 3); set('color', this.col, 3);
+    const set = (name, arr, size) => arr.length && g.setAttribute(name, new THREE.BufferAttribute(arr.take(), size));
+    const n = this.f.length / (this.seed.length || 1);
+    set('position', this.pos, 3); if (this.nor.length) g.setAttribute('normal', new THREE.BufferAttribute(this.nor.take(Int8Array), 4, true)); set('color', this.col, 3);
     set(uvName, this.uv, 2); set('aSeed', this.seed, 1);
-    const n = this.f.length / (this.seed.length || 1), ib = this.f.length && new THREE.InterleavedBuffer(new Float32Array(this.f), n);   // 4 numbers per vertex, or 8
+    const ib = this.f.length && new THREE.InterleavedBuffer(this.f.take(), n);   // 4 numbers per vertex, or 8
     if (ib) { g.setAttribute('aF', new THREE.InterleavedBufferAttribute(ib, 4, 0)); if (n > 4) g.setAttribute('aG', new THREE.InterleavedBufferAttribute(ib, 4, 4)); }
     g.computeBoundingSphere();
     return new THREE.Mesh(g, material);

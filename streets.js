@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { CHUNK } from './geo.js';
+import { Floats, CHUNK } from './geo.js';
 import { rng, segDist, inPoly, ringM } from './buildings.js';
 import * as T from './textures.js';
 
@@ -72,7 +72,7 @@ export function createStreets(city, st, ground, scene) {
   const H = ground.roadAt, cull = [];
   const bucket = (map, x, z) => {
     const k = Math.floor(x / CHUNK) + ',' + Math.floor(z / CHUNK);
-    if (!map.has(k)) map.set(k, []);
+    if (!map.has(k)) map.set(k, new Floats());
     return map.get(k);
   };
   const roads = city.roads.map((r, id) => ({ ...r, id, pts: resample(r.l) })).filter(r => r.pts.length > 1);
@@ -228,7 +228,7 @@ export function createStreets(city, st, ground, scene) {
     if (hi < Infinity) { const [i, j] = k.split(',').map(Number); cull.push({ mesh, x0: i * CHUNK, z0: j * CHUNK, hi }); }
   };
   const mesh = (d, stride, m) => {
-    const g = new THREE.BufferGeometry(), ib = new THREE.InterleavedBuffer(new Float32Array(d), stride);
+    const g = new THREE.BufferGeometry(), ib = new THREE.InterleavedBuffer(d.take(), stride);
     g.setAttribute('position', new THREE.InterleavedBufferAttribute(ib, 3, 0));
     g.setAttribute('color', new THREE.InterleavedBufferAttribute(ib, 3, 3));
     g.setAttribute('aR', new THREE.InterleavedBufferAttribute(ib, stride - 6, 6));

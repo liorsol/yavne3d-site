@@ -21,3 +21,18 @@ export const tileOrigin = (tx, ty, zoom) => [
 ];
 export const chunkOf = (x, z) => tileOf(x, z, 16);
 export const chunkOrigin = (cx, cy) => tileOrigin(cx, cy, 16);
+
+// phones close a page that takes too much memory: smaller textures and shadows, no ambient occlusion. ?phone=1 to try it on a computer
+export const phone = !!globalThis.matchMedia?.('(pointer: coarse)').matches || new URLSearchParams(globalThis.location?.search).get('phone') === '1';
+
+// a list of numbers that grows in place, for vertices: a plain array takes twice the memory and leaves it behind while the city loads
+export class Floats {
+  a = new Float32Array(256); length = 0;
+  push(...v) {
+    const n = this.length + v.length;
+    if (n > this.a.length) { const b = new Float32Array(Math.max(n, this.a.length * 2)); b.set(this.a); this.a = b; }
+    for (let i = 0; i < v.length; i++) this.a[this.length + i] = v[i];
+    this.length = n;
+  }
+  take(Kind = Float32Array) { const r = Kind.from(this.a.subarray(0, this.length)); this.a = new Float32Array(0); this.length = 0; return r; }
+}

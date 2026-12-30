@@ -1,9 +1,9 @@
 // Street names lying on the road, as on a map: one atlas, one merged mesh per chunk.
 import * as THREE from 'three';
-import { CHUNK } from './geo.js';
+import { CHUNK, phone } from './geo.js';
 import { pack } from './signs.js';
 
-const EVERY = 200, APART = 130, FAR = 900, LIFT = .2, PX = 56, WIDTH = 2048;
+const EVERY = 200, APART = 130, FAR = 900, LIFT = .2, PX = phone ? 28 : 56, WIDTH = phone ? 1024 : 2048;
 
 // Where the names go: [{n, pts:[[x,z]...] in reading order, size}]. width(name) = its length in text heights.
 export function placeNames(roads, width) {
@@ -72,9 +72,9 @@ export async function createNames(city, ground, scene) {
   ctx.font = font;
   const cells = new Map(names.map(n => [n, { n, w: Math.ceil(ctx.measureText(n).width) + 16, h: PX }]));
   canvas.width = WIDTH; canvas.height = 2 ** Math.ceil(Math.log2(pack([...cells.values()], WIDTH)));
-  Object.assign(ctx, { font, direction: 'rtl', textAlign: 'center', textBaseline: 'middle', lineJoin: 'round', lineWidth: 7, strokeStyle: 'rgba(22,28,36,.85)', fillStyle: '#f4f1ea' });
+  Object.assign(ctx, { font, direction: 'rtl', textAlign: 'center', textBaseline: 'middle', lineJoin: 'round', lineWidth: PX / 8, strokeStyle: 'rgba(22,28,36,.85)', fillStyle: '#f4f1ea' });
   for (const c of cells.values()) { ctx.strokeText(c.n, c.x + c.w / 2, c.y + c.h / 2); ctx.fillText(c.n, c.x + c.w / 2, c.y + c.h / 2); }
-  const map = new THREE.CanvasTexture(canvas); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 8;
+  const map = new THREE.CanvasTexture(canvas); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 8; map.onUpdate = () => { canvas.width = canvas.height = 0; };
   const material = new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8 });
 
   const chunks = new Map();

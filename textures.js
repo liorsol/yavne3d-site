@@ -1,7 +1,8 @@
 import * as THREE from 'three';
+import { phone } from './geo.js';
 
 // photo-scanned CC0 materials from polyhaven.com, streamed once and kept in the browser cache
-const URL_BASE = 'https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k', SIZE = 1024;
+const URL_BASE = 'https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k', SIZE = phone ? 512 : 1024;
 const FILES = ['leafy_grass', 'withered_grass', 'brown_mud_dry', 'interlocking_concrete_pavers', 'dry_mud_field_001', 'playground_sand', 'gravel_floor',
   'clean_asphalt', 'aerial_asphalt_01', 'concrete_pavers_03', 'white_stucco_02', 'sandstone_blocks_05', 'clay_roof_tiles_03', 'brushed_concrete'];
 export const [GRASS, DRY, SOIL, SETTS, FARM, SAND, GRAVEL, ASPHALT, ASPHALT_FAR, PAVERS, PLASTER, STONE, TILES, CONCRETE] = FILES.keys();
@@ -40,11 +41,11 @@ let done = 0;
 export const progress = () => done / (2 * N);
 export async function loadTextures() {
   const D = new Uint8Array(SIZE * SIZE * 4 * N), M = new Uint8Array(D.length), lin = Array.from({ length: 256 }, (_, i) => new THREE.Color().setRGB(i / 255, 0, 0, THREE.SRGBColorSpace).r);
+  const c = new OffscreenCanvas(SIZE, SIZE), g = c.getContext('2d', { willReadFrequently: true });
   await Promise.all(FILES.flatMap((f, i) => [['diff', D], ['nor_gl', M]].map(async ([kind, out]) => {
     try {
       const img = await createImageBitmap(await (await cached(`${URL_BASE}/${f}/${f}_${kind}_1k.jpg`)).blob(), { colorSpaceConversion: 'none' });
-      const c = new OffscreenCanvas(SIZE, SIZE), g = c.getContext('2d', { willReadFrequently: true });
-      g.drawImage(img, 0, 0, SIZE, SIZE);
+      g.drawImage(img, 0, 0, SIZE, SIZE); img.close();
       const px = g.getImageData(0, 0, SIZE, SIZE).data;
       out.set(px, i * px.length);
       if (kind === 'diff') {
@@ -61,6 +62,7 @@ export async function loadTextures() {
   for (const [u, data, srgb] of [[uniforms.tD, D, true], [uniforms.tN, M, false]]) {
     const t = array(1, [0, 0, 0, 0], srgb);
     t.image = { data, width: SIZE, height: SIZE, depth: N };
+    t.onUpdate = () => { t.image.data = null; };   // it is on the graphics card now
     u.value.dispose();
     u.value = t;
   }

@@ -1,13 +1,13 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { Tree } from '@dgreenheck/ez-tree';
-import { CHUNK } from './geo.js';
+import { CHUNK, phone } from './geo.js';
 import { rng } from './buildings.js';
 import { LAND } from './ground.js';
 import * as T from './textures.js';
 
 // Trees grown with ez-tree (MIT). Within NEAR metres they are real geometry, further away sprites baked from the same models.
-const NEAR = 60, MAX_NEAR = 260, FAR = 4500, TILE = 256, VIEWS = 8, ELEV = [.1, .75], FRAME = .62;
+const NEAR = 60, MAX_NEAR = 260, FAR = 4500, TILE = phone ? 128 : 256, VIEWS = 8, ELEV = [.1, .75], FRAME = .62;
 const GRASS_R = 26, GRASS_STEP = .42, V3 = THREE.Vector3;
 const [FICUS, ASH, EUCALYPTUS, PINE, CYPRESS, PALM, WASHINGTONIA, BUSH, HEDGE] = Array(9).keys();
 

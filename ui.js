@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { placeNames } from './names.js';
-import { nearestStreet, streetName } from './pick.js';
+import { hider, nearestStreet, solids, streetName } from './pick.js';
 
 const $ = id => document.getElementById(id);
 const el = (tag, cls, text) => Object.assign(document.createElement(tag), { className: cls || '', textContent: text || '' });
@@ -61,6 +61,7 @@ export function createUI({ city, controls, ground, camera, hour, onTime, showCar
   const streetLayer = $('streetLabels'), streetPool = Array.from({ length: 30 }, () => streetLayer.appendChild(el('div', 'label road')));
   const spots = placeNames(city.roads, n => n.length * .6).map(o => { const [x, z] = o.pts[o.pts.length >> 1]; return { x, z, n: o.n }; });
   let above = [];
+  const hidden = hider(solids(city)), covered = o => hidden(camera.position.toArray(), [o.x, o.y, o.z]);
 
   const streetsBtn = $('streetsBtn');
   let streetsOn = localStorage.getItem('streets') !== '0', nextStreet = 0;
@@ -121,7 +122,7 @@ export function createUI({ city, controls, ground, camera, hour, onTime, showCar
         nextNear = now + 300;
         shown = city.poi.map(q => ({ q, d: Math.hypot(q.x - p.x, q.z - p.z) }))
           .filter(o => o.d < (controls.mode === 'walk' ? 160 : 400)).sort((a, b) => a.d - b.d).slice(0, pool.length)
-          .map(o => ({ ...o, y: ground.heightAt(o.q.x, o.q.z) + 14 }));
+          .map(o => ({ ...o, x: o.q.x, z: o.q.z, y: ground.heightAt(o.q.x, o.q.z) + 14 })).filter(o => !covered(o));
         pool.forEach((d, i) => { d.textContent = shown[i]?.q.n || ''; });
       }
       if (now > nextStreet) {
@@ -131,7 +132,7 @@ export function createUI({ city, controls, ground, camera, hour, onTime, showCar
           above = spots.map(o => ({ ...o, d: Math.hypot(o.x - p.x, o.z - p.z) })).filter(o => o.d < 1000).sort((a, b) => a.d - b.d).filter(o => {
             if (seen.has(o.n)) return false;
             v.set(o.x, o.y = ground.heightAt(o.x, o.z) + 2, o.z).project(camera);
-            return v.z < 1 && Math.abs(v.x) < .95 && Math.abs(v.y) < .95 && seen.add(o.n);
+            return v.z < 1 && Math.abs(v.x) < .95 && Math.abs(v.y) < .95 && !covered(o) && seen.add(o.n);
           }).slice(0, streetPool.length);
           streetPool.forEach((d, i) => { d.textContent = above[i]?.n || ''; });
         }

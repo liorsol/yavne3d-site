@@ -5,7 +5,7 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { N8AOPass } from 'n8ao';
-import { LAT0, LON0 } from './geo.js';
+import { LAT0, LON0, phone } from './geo.js';
 import { createGround, terrain } from './ground.js';
 import { createControls } from './controls.js';
 import { createUI } from './ui.js';
@@ -42,8 +42,8 @@ const num = (k, d) => Number.isFinite(parseFloat(params.get(k))) ? parseFloat(pa
 
 const renderer = new THREE.WebGLRenderer({ canvas: document.getElementById('view'), antialias: false, powerPreference: 'high-performance' });
 // ?lite=1 (build/look.py on software rendering): no ambient occlusion or bloom, small shadow maps
-const lite = new URLSearchParams(location.search).get('lite') === '1', SHADOW = lite ? 1024 : 4096;
-const maxRatio = lite ? 1 : Math.min(devicePixelRatio, 2);
+const lite = new URLSearchParams(location.search).get('lite') === '1', SHADOW = lite ? 1024 : phone ? 2048 : 4096;
+const maxRatio = lite ? 1 : Math.min(devicePixelRatio, phone ? 1.5 : 2);
 let ratio = maxRatio;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -52,7 +52,7 @@ const scene = new THREE.Scene();
 scene.matrixAutoUpdate = false;
 scene.fog = new THREE.FogExp2(0xcfd2d2, 0.00012);
 const camera = new THREE.PerspectiveCamera(65, 1, 0.3, 30000);
-const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType }));
+const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: phone ? 4 : 0 }));
 const ao = new N8AOPass(scene, camera, 1, 1);
 Object.assign(ao.configuration, { aoRadius: 3, distanceFalloff: 1, intensity: 3, aoSamples: 12, denoiseSamples: 6, halfRes: true, gammaCorrection: false, color: new THREE.Color(0x0a0c14) });
 ao.beautyRenderTarget.samples = 4;
@@ -68,7 +68,7 @@ vec3 s(vec2 o){return film(texture2D(tDiffuse,u+o*px).rgb);}
 void main(){ vec3 c=s(vec2(0)); c=clamp(c+(c*4.-s(vec2(1,0))-s(vec2(-1,0))-s(vec2(0,1))-s(vec2(0,-1)))*.1,0.,1.);
 c=mix(vec3(dot(c,vec3(.2126,.7152,.0722))),c,1.1); c=pow(c,vec3(1./2.2)); c=mix(c,c*c*(3.-2.*c),.16);
 vec2 v=u-.5; c*=1.-.32*dot(v,v); c+=(fract(sin(dot(u+t,vec2(12.9898,78.233)))*43758.5453)-.5)*.012; gl_FragColor=vec4(c,1.); }` });
-composer.addPass(lite ? new RenderPass(scene, camera) : ao); if (!lite) composer.addPass(bloom); composer.addPass(grade);
+composer.addPass(lite || phone ? new RenderPass(scene, camera) : ao); if (!lite && !phone) composer.addPass(bloom); composer.addPass(grade);
 
 function resize() {
   renderer.setPixelRatio(ratio);
@@ -119,7 +119,7 @@ sun.shadow.bias = -0.0002;
 sun.shadow.autoUpdate = false;
 const farSun = new THREE.DirectionalLight(0x000000, 1), FAR_HALF = 1500;
 farSun.castShadow = true;
-farSun.shadow.mapSize.set(SHADOW, SHADOW);
+farSun.shadow.mapSize.setScalar(phone ? 1024 : SHADOW);
 farSun.shadow.autoUpdate = false;
 farSun.shadow.normalBias = 1.2; farSun.shadow.bias = -0.0004;
 Object.assign(farSun.shadow.camera, { left: -FAR_HALF, right: FAR_HALF, top: FAR_HALF, bottom: -FAR_HALF, near: 100, far: 7000 });
@@ -210,23 +210,27 @@ window.__app = { camera, renderer, scene, controls: null, city: null, ready };
 async function init() {
   const gunzip = r => new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
   const get = async (f, read) => { const r = await fetch('data/' + f); if (!r.ok) throw new Error(`data/${f}: ${r.status}`); return read(r); };
-  const materials = T.loadTextures();
+  const materials = T.loadTextures(), rest = () => new Promise(r => setTimeout(r, phone ? 300 : 0));   // a pause between the big steps lets a phone clear what the last one left
   const [city, details, sites, own, st, land, cars] = await Promise.all([get('city.json', r => r.json()), get('details.json', r => r.json()), get('sites.json', r => r.json()), get('landmark.bin.gz', async r => readLandmark(await gunzip(r))).catch(e => console.warn('landmark', e)), get('streets.json', r => r.json()),
     get('land.bin.gz', async r => new Uint8Array(await gunzip(r))), get('cars.glb', async r => (await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).parseAsync(await r.arrayBuffer(), '')).scene)]);
   const facts = city.buildings.map(b => [b.f, b.h]);   // before the plans reshape them
   if (params.get('details') !== '0') { applyDetails(city, details); applySites(city, st, { ...st.land, data: land }, sites); }
   const mark = own && params.get('details') !== '0' ? placeLandmark(city, st, { ...st.land, data: land }, own, terrain(city)) : null;
   const col = collider(city, mark), ground = createGround(city, { ...st.land, data: land }, scene, mark, st);
-  const buildings = createBuildings(city, st.roof, scene);
+  await rest(); const buildings = createBuildings(city, st.roof, scene);
   const signs = createSigns(city, buildings.uniforms, scene);
   if (mark) drawLandmark(mark, scene, buildings.uniforms);
-  const streets = createStreets(city, st, ground, scene);
-  const props = createProps(city, st, streets, buildings.acs, col, ground, cars, scene);
-  const plants = createPlants(city, st, streets, ground, scene, renderer, col.blocked);
+  await rest(); const streets = createStreets(city, st, ground, scene);
+  await rest(); const props = createProps(city, st, streets, buildings.acs, col, ground, cars, scene);
+  await rest(); const plants = createPlants(city, st, streets, ground, scene, renderer, col.blocked);
   createRoundabout(scene, ground);
   let names;
   const named = createNames(city, ground, scene).then(n => { names = n; }, e => console.warn('street names', e));
   const controls = createControls(camera, renderer.domElement, { ground, collider: col });
+  // what is on the graphics card needs no second copy here; a lost context starts over, from the view kept in the address
+  const drop = function () { this.array = null; };
+  scene.traverse(o => { if (o.geometry) for (const a of [o.geometry.index, ...Object.values(o.geometry.attributes)]) (a?.data || a)?.onUpload(drop); });
+  renderer.domElement.addEventListener('webglcontextrestored', () => location.reload());
   Object.assign(window.__app, { city, controls, ao, composer, sun, sky, grade, plants });
 
   const mode = params.get('mode') === 'walk' ? 'walk' : 'fly';
