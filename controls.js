@@ -5,7 +5,7 @@ const EYE = 1.7, RADIUS = 0.35, GRAVITY = 16, RAD = Math.PI / 180;
 export function createControls(camera, dom, { ground, collider }) {
   const keys = new Set();
   let feet = 0, vy = 0, onFloor = true, flySpeed = 30, tween = null, drag = null;
-  const api = { mode: 'fly', yaw: 0, pitch: 0, touchForward: false, onMode: null, onClick: null };
+  const api = { mode: 'fly', yaw: 0, pitch: 0, touchForward: false, touchUp: 0, onMode: null, onClick: null };
   camera.rotation.order = 'YXZ';
 
   const blocked = (x, z, y) => collider.blocked(x, z, RADIUS, y + 0.3);
@@ -111,6 +111,7 @@ export function createControls(camera, dom, { ground, collider }) {
 
   api.update = dt => {
     const p = camera.position;
+    if (api.touchUp) tween = null;
     if (tween) {
       const w = tween;
       w.t = Math.min(1, w.t + dt / w.dur);
@@ -132,7 +133,10 @@ export function createControls(camera, dom, { ground, collider }) {
     if (api.mode === 'fly') {
       p.x += dx; p.z += dz;
       p.y += (down('Space', 'KeyE') - down('KeyC', 'KeyQ')) * speed * 0.6 * dt;
-      p.y = Math.max(p.y, ground.heightAt(p.x, p.z) + EYE);
+      const g = ground.heightAt(p.x, p.z);
+      // a finger has no slow key: gentle near the street, faster high up
+      p.y += api.touchUp * THREE.MathUtils.clamp((p.y - g) * 0.7, 4, speed * 0.6) * dt;
+      p.y = Math.max(p.y, g + EYE);
     } else {
       const steps = Math.ceil(Math.hypot(dx, dz) / 0.25);
       for (let i = 0; i < steps; i++) {

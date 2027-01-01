@@ -32,9 +32,12 @@
   #card { position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); width: min(340px, 86vw); padding: 20px 24px; text-align: center }
   #card dl { display: grid; grid-template-columns: auto 1fr; gap: 2px 14px; text-align: start }
   #card dt { font-weight: 600; direction: ltr; text-align: end } #card dd { margin: 0 }
+  #card .touch { display: none }
   #loading { bottom: 40px; left: 50%; transform: translateX(-50%); padding: 6px 16px }
   #attr { position: fixed; bottom: 0; left: 0; right: 0; padding: 2px 8px; font-size: 11px; text-align: center; background: rgb(0 0 0 / .45) }
-  #forward { position: fixed; bottom: 44px; left: 20px; width: 72px; height: 72px; border-radius: 50%; font-size: 28px; background: rgb(22 28 36 / .7); touch-action: none; user-select: none; display: none }
+  #pad { position: fixed; bottom: 44px; left: 20px; display: none; flex-direction: column-reverse; align-items: center; gap: 10px }
+  #pad button { width: 56px; height: 56px; padding: 0; border-radius: 50%; font-size: 24px; background: rgb(22 28 36 / .7); touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none }
+  #pad #forward { width: 72px; height: 72px; font-size: 28px }
   #street { bottom: 34px; left: 50%; transform: translateX(-50%); padding: 3px 12px; white-space: nowrap; font-size: 13px; pointer-events: none }
   #info { top: 68px; left: 12px; width: min(300px, calc(100vw - 24px)); max-height: calc(100vh - 190px); overflow: auto; box-sizing: border-box; padding: 12px 16px; overflow-wrap: anywhere }
   #info:focus { outline: none }
@@ -45,10 +48,12 @@
   #infoClose { position: absolute; top: 8px; left: 8px; padding: 2px 9px }
   @media (max-width: 600px) {
     #info { top: auto; bottom: 52px; left: 8px; right: 8px; width: auto; max-height: 42vh }
-    #info:not([hidden]) ~ #forward { bottom: calc(42vh + 60px) }
+    #pad { bottom: 62px }
+    #info:not([hidden]) ~ #pad { bottom: calc(42vh + 60px) }
     #info:not([hidden]) ~ #street { display: none }
   }
-  @media (pointer: coarse) { #forward { display: block } #map { width: 120px; height: 120px } }
+  @media (max-height: 500px) { #pad { flex-direction: row } }
+  @media (pointer: coarse) { #pad { display: flex } #card .keys { display: none } #card .touch { display: grid } #map { width: 120px; height: 120px } }
 </style>
 <script type="importmap">
 { "imports": {
@@ -82,13 +87,18 @@
 <div id="map" class="panel"><canvas id="minimap" width="180" height="180" aria-label="מפה קטנה" style="width:100%;height:100%"></canvas></div>
 <div id="card" class="panel" role="dialog" aria-label="ברוכים הבאים" hidden>
   <h1>יבנה</h1>
-  <dl>
+  <dl class="keys">
     <dt>WASD / ↑↓←→</dt><dd>תנועה</dd>
     <dt>Mouse</dt><dd>מבט (לחיצה נועלת, Esc משחרר)</dd>
     <dt>Shift</dt><dd>לאט יותר</dd>
     <dt>Space</dt><dd>קפיצה / עלייה</dd>
     <dt>Q E / C</dt><dd>ירידה ועלייה בתעופה</dd>
     <dt>F</dt><dd>הליכה / תעופה</dd>
+  </dl>
+  <dl class="touch">
+    <dt>▲</dt><dd>קדימה</dd>
+    <dt>⤒ ⤓</dt><dd>עלייה וירידה בתעופה</dd>
+    <dt>👆</dt><dd>גרירה על המסך: מבט</dd>
   </dl>
   <button id="startFly" type="button">תעופה מעל העיר</button>
   <button id="startWalk" type="button">הליכה ברחוב</button>
@@ -99,7 +109,11 @@
   <div id="infoBody"></div>
 </aside>
 <div id="loading" class="panel" role="status">טוען נתונים…</div>
-<button id="forward" type="button" aria-label="קדימה">▲</button>
+<div id="pad">
+  <button id="forward" type="button" aria-label="קדימה">▲</button>
+  <button id="down" type="button" aria-label="ירידה">⤓</button>
+  <button id="up" type="button" aria-label="עלייה">⤒</button>
+</div>
 <footer id="attr">Materials: Poly Haven (CC0) | Trees: ez-tree | Horizon: Esri, Vantor, Earthstar Geographics | © OpenStreetMap contributors, Overture Maps, Microsoft | נקודות עניין: עיריית יבנה</footer>
 <script type="module" src="main.js"></script>
 </body>

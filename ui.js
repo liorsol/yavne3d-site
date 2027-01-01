@@ -40,7 +40,11 @@ export function createUI({ city, controls, ground, camera, hour, onTime, showCar
 
   // mode, time, labels
   const modeBtn = $('mode');
-  controls.onMode = m => { modeBtn.textContent = m === 'walk' ? '🚶 הליכה' : '🕊️ תעופה'; };
+  controls.onMode = m => {
+    modeBtn.textContent = m === 'walk' ? '🚶 הליכה' : '🕊️ תעופה';
+    $('up').hidden = $('down').hidden = m === 'walk';
+    controls.touchUp = 0;
+  };
   controls.onMode(controls.mode);
   modeBtn.onclick = () => controls.setMode(controls.mode === 'walk' ? 'fly' : 'walk');
 
@@ -83,9 +87,14 @@ export function createUI({ city, controls, ground, camera, hour, onTime, showCar
   $('startFly').onclick = () => start('fly');
   $('startWalk').onclick = () => start('walk');
 
-  const fwd = $('forward'), hold = on => () => { controls.touchForward = on; };
-  fwd.onpointerdown = hold(true);
-  fwd.onpointerup = fwd.onpointercancel = fwd.onpointerleave = hold(false);
+  const hold = (id, key, on, off) => {
+    const b = $(id);
+    b.onpointerdown = () => { controls[key] = on; };
+    b.onpointerup = b.onpointercancel = b.onpointerleave = () => { controls[key] = off; };
+  };
+  hold('forward', 'touchForward', true, false);
+  hold('up', 'touchUp', 1, 0);
+  hold('down', 'touchUp', -1, 0);
 
   // minimap: roads prerendered once at 0.25 px/m
   const S = 0.25, pts = city.roads.flatMap(r => r.l);
