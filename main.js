@@ -215,10 +215,10 @@ async function init() {
     get('land.bin.gz', async r => new Uint8Array(await gunzip(r))), get('cars.glb', async r => (await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).parseAsync(await r.arrayBuffer(), '')).scene)]);
   const facts = city.buildings.map(b => [b.f, b.h]);   // before the plans reshape them
   if (params.get('details') !== '0') { applyDetails(city, details); applySites(city, st, { ...st.land, data: land }, sites); }
-  const mark = own && params.get('details') !== '0' ? placeLandmark(city, st, { ...st.land, data: land }, own, terrain(city)) : null;
-  const col = collider(city, mark), ground = createGround(city, { ...st.land, data: land }, scene, mark, st);
+  await rest(); const mark = own && params.get('details') !== '0' ? placeLandmark(city, st, { ...st.land, data: land }, own, terrain(city)) : null;
+  await rest(); const col = collider(city, mark), ground = createGround(city, { ...st.land, data: land }, scene, mark, st);
   await rest(); const buildings = createBuildings(city, st.roof, scene);
-  const signs = createSigns(city, buildings.uniforms, scene);
+  await rest(); const signs = createSigns(city, buildings.uniforms, scene);
   if (mark) drawLandmark(mark, scene, buildings.uniforms);
   await rest(); const streets = createStreets(city, st, ground, scene);
   await rest(); const props = createProps(city, st, streets, buildings.acs, col, ground, cars, scene);
