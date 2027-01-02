@@ -19,6 +19,7 @@ import { readLandmark, placeLandmark, drawLandmark } from './landmark.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { createRoundabout } from './roundabout.js';
+import { createFountains } from './fountains.js';
 import { createProps } from './props.js';
 import { createStreets } from './streets.js';
 import { createPlants } from './plants.js';
@@ -224,6 +225,7 @@ async function init() {
   await rest(); const props = createProps(city, st, streets, buildings.acs, col, ground, cars, scene);
   await rest(); const plants = createPlants(city, st, streets, ground, scene, renderer, col.blocked);
   createRoundabout(scene, ground);
+  createFountains(scene, ground);
   let names;
   const named = createNames(city, ground, scene).then(n => { names = n; }, e => console.warn('street names', e));
   const controls = createControls(camera, renderer.domElement, { ground, collider: col });
