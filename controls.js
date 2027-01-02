@@ -4,7 +4,7 @@ const EYE = 1.7, RADIUS = 0.35, GRAVITY = 16, RAD = Math.PI / 180;
 
 export function createControls(camera, dom, { ground, collider }) {
   const keys = new Set();
-  let feet = 0, vy = 0, onFloor = true, flySpeed = 30, tween = null, drag = null;
+  let feet = 0, vy = 0, onFloor = true, climb = 0, tween = null, drag = null;
   const api = { mode: 'fly', yaw: 0, pitch: 0, touchForward: false, touchUp: 0, onMode: null, onClick: null };
   camera.rotation.order = 'YXZ';
 
@@ -104,7 +104,9 @@ export function createControls(camera, dom, { ground, collider }) {
   });
   dom.addEventListener('wheel', e => {
     e.preventDefault();
-    flySpeed = THREE.MathUtils.clamp(flySpeed * Math.exp(-e.deltaY * 0.001), 4, 400);
+    if (api.mode !== 'fly') return;
+    tween = null;
+    climb -= e.deltaY * (e.deltaMode ? 33 : 1);
   }, { passive: false });
 
   const down = (...codes) => codes.some(c => keys.has(c)) ? 1 : 0;
@@ -126,7 +128,7 @@ export function createControls(camera, dom, { ground, collider }) {
     const fwd = Math.min(1, down('KeyW', 'ArrowUp') + (api.touchForward ? 1 : 0)) - down('KeyS', 'ArrowDown');
     const side = down('KeyD', 'ArrowRight') - down('KeyA', 'ArrowLeft');
     const slow = down('ShiftLeft', 'ShiftRight');
-    const speed = api.mode === 'walk' ? (slow ? 2.8 : 9) : flySpeed * (slow ? 1 : 4);
+    const speed = api.mode === 'walk' ? (slow ? 2.8 : 9) : (slow ? 30 : 120);
     const len = Math.hypot(fwd, side) || 1, sin = Math.sin(api.yaw), cos = Math.cos(api.yaw);
     const dx = (sin * fwd + cos * side) / len * speed * dt, dz = (-cos * fwd + sin * side) / len * speed * dt;
 
@@ -136,8 +138,13 @@ export function createControls(camera, dom, { ground, collider }) {
       const g = ground.heightAt(p.x, p.z);
       // a finger has no slow key: gentle near the street, faster high up
       p.y += api.touchUp * THREE.MathUtils.clamp((p.y - g) * 0.7, 4, speed * 0.6) * dt;
+      // wheel forward = up; one notch (100) moves an eighth of the height, eased over a few frames
+      const part = climb * (1 - Math.exp(-12 * dt));
+      climb -= part;
+      p.y += part / 100 * THREE.MathUtils.clamp((p.y - g) / 8, 1, 40);
       p.y = Math.max(p.y, g + EYE);
     } else {
+      climb = 0;
       const steps = Math.ceil(Math.hypot(dx, dz) / 0.25);
       for (let i = 0; i < steps; i++) {
         const stuck = blocked(p.x, p.z, feet); // already inside: let the player walk out

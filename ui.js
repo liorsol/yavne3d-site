@@ -77,15 +77,20 @@ export function createUI({ city, controls, ground, camera, hour, onTime, showCar
     localStorage.setItem('streets', streetsOn ? '1' : '0');
   };
 
-  // start card
-  if (showCard) $('card').hidden = false;
+  // start card: by itself only on the first visit, later from the help button
+  const card = $('card'), help = $('help');
+  const seen = () => { card.hidden = true; localStorage.setItem('help', '1'); };
+  if (showCard && !localStorage.getItem('help')) card.hidden = false;
   const start = mode => {
-    $('card').hidden = true;
+    seen();
     controls.setMode(mode);
     if (!matchMedia('(pointer: coarse)').matches) controls.lock();
   };
   $('startFly').onclick = () => start('fly');
   $('startWalk').onclick = () => start('walk');
+  $('cardClose').onclick = seen;
+  help.onclick = () => { if (card.hidden) { document.exitPointerLock?.(); card.hidden = false; } else seen(); };
+  addEventListener('keydown', e => { if (e.key === 'Escape' && !card.hidden) seen(); });
 
   const hold = (id, key, on, off) => {
     const b = $(id);

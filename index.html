@@ -46,7 +46,7 @@
   #info p { margin: 4px 0 } #info .dim { opacity: .65; font-size: 12px }
   #info details { margin-top: 8px } #info summary { cursor: pointer } #info ul { margin: 4px 0; padding-right: 18px }
   #info a { display: block; margin-top: 8px; color: #ffd27a }
-  #infoClose { position: absolute; top: 8px; left: 8px; padding: 2px 9px }
+  #infoClose, #cardClose { position: absolute; top: 8px; left: 8px; padding: 2px 9px }
   @media (max-width: 600px) {
     #info { top: auto; bottom: 52px; left: 8px; right: 8px; width: auto; max-height: 42vh }
     #pad { bottom: 62px }
@@ -78,6 +78,7 @@
     <button id="mode" type="button" title="החלפת מצב (F)"></button>
     <button id="labelsBtn" type="button" aria-pressed="true">תוויות</button>
     <button id="streetsBtn" type="button" aria-pressed="true">רחובות</button>
+    <button id="help" type="button" aria-label="הסברים" title="הסברים">?</button>
   </div>
   <div class="row">
     <input id="time" type="range" min="0" max="23.75" step="0.25" aria-label="שעה ביום">
@@ -87,13 +88,15 @@
 <div id="compass" class="panel" aria-label="מצפן"><div id="needle">צ</div></div>
 <div id="map" class="panel"><canvas id="minimap" width="180" height="180" aria-label="מפה קטנה" style="width:100%;height:100%"></canvas></div>
 <div id="card" class="panel" role="dialog" aria-label="ברוכים הבאים" hidden>
+  <button id="cardClose" type="button" aria-label="סגירה">✕</button>
   <h1>יבנה</h1>
   <dl class="keys">
     <dt>WASD / ↑↓←→</dt><dd>תנועה</dd>
     <dt>Mouse</dt><dd>מבט (לחיצה נועלת, Esc משחרר)</dd>
+    <dt>Wheel</dt><dd>עלייה וירידה בתעופה</dd>
     <dt>Shift</dt><dd>לאט יותר</dd>
     <dt>Space</dt><dd>קפיצה / עלייה</dd>
-    <dt>Q E / C</dt><dd>ירידה ועלייה בתעופה</dd>
+    <dt>E / Q C</dt><dd>עלייה / ירידה בתעופה</dd>
     <dt>F</dt><dd>הליכה / תעופה</dd>
   </dl>
   <dl class="touch">
